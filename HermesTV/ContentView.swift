@@ -129,13 +129,11 @@ struct ContentView: View {
                     .foregroundStyle(Theme.warningBorder)
             } else if viewModel.avatarState == .thinking {
                 ProgressView()
-                    .controlSize(.small)
                 Text("Hermes думает…")
                     .font(Theme.statusFont)
                     .foregroundStyle(Theme.accent)
             } else if viewModel.isAgentTyping {
                 ProgressView()
-                    .controlSize(.small)
                 Text("Hermes печатает…")
                     .font(Theme.statusFont)
                     .foregroundStyle(Theme.accent)

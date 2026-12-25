@@ -39,7 +39,6 @@ struct MessageBubble: View {
             if message.role == .assistant && !message.isFinal {
                 HStack(spacing: 10) {
                     ProgressView()
-                        .controlSize(.small)
                     Text("печатает…")
                         .font(Theme.captionFont)
                         .foregroundStyle(Theme.textSecondary)
