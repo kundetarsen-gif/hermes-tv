@@ -20,7 +20,7 @@ enum AppConfig {
     static let pingIntervalSeconds: TimeInterval = 20
     static let watchdogTimeoutSeconds: TimeInterval = 45
     static let watchdogCheckIntervalSeconds: TimeInterval = 5
-    static let ttsRequestTimeoutSeconds: TimeInterval = 20
+    static let ttsRequestTimeoutSeconds: TimeInterval = 30
     static let reconnectDelays: [TimeInterval] = [0.5, 1, 2, 4, 8, 15]
     static let typingThrottleSeconds: TimeInterval = 3
     static let defaultPromptTimeoutSeconds = 300
