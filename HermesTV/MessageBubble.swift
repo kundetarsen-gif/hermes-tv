@@ -3,26 +3,99 @@ import SwiftUI
 struct MessageBubble: View {
     let message: ChatMessage
     let maxWidth: CGFloat
+    var isSpoken: Bool = false
+    var showRepeatButton: Bool = false
+    var onRepeat: (() -> Void)?
 
     @Environment(\.isFocused) private var isFocused
 
+    private static let timeFormatter: DateFormatter = {
+        let formatter = DateFormatter()
+        formatter.dateFormat = "HH:mm"
+        return formatter
+    }()
+
     var body: some View {
-        HStack {
+        HStack(alignment: .top, spacing: 18) {
             if message.role == .user {
+                Spacer(minLength: 60)
+                userContent
+                    .frame(maxWidth: maxWidth, alignment: .trailing)
+            } else if message.role == .assistant {
+                HermesLogoMark(size: 44)
+                    .padding(.top, 4)
+
+                VStack(alignment: .leading, spacing: 8) {
+                    MessageBubbleCard(
+                        message: message,
+                        isFocusedOverride: false
+                    )
+                    .frame(maxWidth: maxWidth, alignment: .leading)
+
+                    if message.isFinal {
+                        assistantMetaRow
+                    }
+                }
                 Spacer(minLength: 40)
-            }
-
-            bubbleContent
-                .frame(maxWidth: maxWidth, alignment: alignment)
-                .focusable(true)
-
-            if message.role != .user {
+            } else {
+                MessageBubbleCard(
+                    message: message,
+                    isFocusedOverride: isFocused
+                )
+                .frame(maxWidth: maxWidth, alignment: .leading)
                 Spacer(minLength: 40)
             }
         }
     }
 
-    private var bubbleContent: some View {
+    private var userContent: some View {
+        MessageBubbleCard(
+            message: message,
+            isFocusedOverride: isFocused
+        )
+    }
+
+    private var assistantMetaRow: some View {
+        HStack(spacing: 16) {
+            Text(metaText)
+                .font(Theme.metaFont)
+                .foregroundStyle(Theme.textMuted)
+
+            if showRepeatButton, let onRepeat {
+                Button {
+                    onRepeat()
+                } label: {
+                    HStack(spacing: 8) {
+                        Image(systemName: "speaker.wave.2.fill")
+                        Text("Повторить")
+                    }
+                }
+                .buttonStyle(HermesButtonStyle(variant: .ghost))
+            }
+        }
+        .padding(.leading, 6)
+    }
+
+    private var metaText: String {
+        let timeString = Self.timeFormatter.string(from: message.date)
+        if isSpoken {
+            return "Hermes · \(timeString) · озвучено"
+        }
+        return "Hermes · \(timeString)"
+    }
+}
+
+private struct MessageBubbleCard: View {
+    let message: ChatMessage
+    let isFocusedOverride: Bool
+
+    @Environment(\.isFocused) private var isFocused
+
+    private var effectiveFocused: Bool {
+        isFocused || isFocusedOverride
+    }
+
+    var body: some View {
         VStack(alignment: .leading, spacing: 10) {
             if message.role == .error {
                 Label("Ошибка", systemImage: "exclamationmark.triangle.fill")
@@ -37,30 +110,52 @@ struct MessageBubble: View {
                 .fixedSize(horizontal: false, vertical: true)
 
             if message.role == .assistant && !message.isFinal {
-                HStack(spacing: 10) {
+                HStack(spacing: 12) {
                     ProgressView()
                     Text("печатает…")
                         .font(Theme.captionFont)
-                        .foregroundStyle(Theme.textSecondary)
+                        .foregroundStyle(Theme.accent)
                 }
             }
         }
-        .padding(.horizontal, 26)
-        .padding(.vertical, 18)
+        .padding(.horizontal, 28)
+        .padding(.vertical, 20)
         .background(
-            RoundedRectangle(cornerRadius: Theme.bubbleCornerRadius, style: .continuous)
+            bubbleShape
                 .fill(backgroundColor)
         )
         .overlay(
-            RoundedRectangle(cornerRadius: Theme.bubbleCornerRadius, style: .continuous)
-                .strokeBorder(borderColor, lineWidth: isFocused ? 3.5 : 1.5)
+            bubbleShape
+                .strokeBorder(borderColor, lineWidth: effectiveFocused ? 3.5 : 1.5)
         )
-        .scaleEffect(isFocused ? 1.015 : 1.0)
-        .animation(.easeOut(duration: 0.14), value: isFocused)
+        .scaleEffect(effectiveFocused ? 1.015 : 1.0)
+        .animation(.easeOut(duration: 0.14), value: effectiveFocused)
+        .focusable(true)
     }
 
-    private var alignment: Alignment {
-        message.role == .user ? .trailing : .leading
+    private var bubbleShape: UnevenRoundedRectangle {
+        switch message.role {
+        case .user:
+            return UnevenRoundedRectangle(
+                cornerRadii: .init(
+                    topLeading: 26,
+                    bottomLeading: 26,
+                    bottomTrailing: 8,
+                    topTrailing: 26
+                ),
+                style: .continuous
+            )
+        case .assistant, .error:
+            return UnevenRoundedRectangle(
+                cornerRadii: .init(
+                    topLeading: 26,
+                    bottomLeading: 8,
+                    bottomTrailing: 26,
+                    topTrailing: 26
+                ),
+                style: .continuous
+            )
+        }
     }
 
     private var backgroundColor: Color {
@@ -75,12 +170,12 @@ struct MessageBubble: View {
     }
 
     private var borderColor: Color {
-        if isFocused {
-            return .white.opacity(0.85)
+        if effectiveFocused {
+            return .white.opacity(0.90)
         }
         switch message.role {
         case .user:
-            return Theme.accent.opacity(0.45)
+            return Theme.accent.opacity(0.50)
         case .assistant:
             return Theme.borderSubtle
         case .error:

@@ -18,39 +18,59 @@ final class ChatViewModel: ObservableObject {
     @Published private(set) var noticeText: String?
     @Published private(set) var readyInfo: ReadyInfo?
     @Published private(set) var lastPongDate: Date?
+
+    @Published var isChatPresented: Bool = false
+    @Published private(set) var isSpeaking: Bool = false
+    @Published private(set) var spokenMessageIds: Set<String> = []
+
     @Published var focusRequestToken: UUID = UUID()
+    @Published var homeFocusToken: UUID = UUID()
+    @Published var shelfFocusToken: UUID = UUID()
+
+    var lastHomeFocus: HomeFocusTarget = .ask
+    var lastShelfFocus: ShelfFocusTarget = .findMovie
 
     @Published var serverURL: String
     @Published var token: String
+    @Published var ttsURL: String
+    @Published var ttsVoice: TTSVoice
+    @Published var interfaceMode: InterfaceMode
     @Published var speakResponses: Bool {
         didSet {
             defaults.set(speakResponses, forKey: AppConfig.DefaultsKeys.speakResponses)
             if !speakResponses {
-                speechService.stop()
+                ttsService.stop()
             }
+        }
+    }
+
+    var lastAssistantMessage: ChatMessage? {
+        messages.last {
+            $0.role == .assistant && !$0.text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
         }
     }
 
     private let defaults: UserDefaults
     private let client: HermesClient
     private let historyStore: HistoryStore
-    private let speechService: SpeechService
+    private let ttsService: RemoteTTSService
 
-    private var spokenMessageIds: Set<String> = []
+    private var skipAutoSpeakIds: Set<String> = []
     private var messageChunks: [String: [Int: String]] = [:]
     private var lastTypingSentAt: Date?
     private var noticeDismissTask: Task<Void, Never>?
+    private var cancellables: Set<AnyCancellable> = []
 
     init(
         defaults: UserDefaults = .standard,
         client: HermesClient = HermesClient(),
         historyStore: HistoryStore = HistoryStore(),
-        speechService: SpeechService = SpeechService()
+        ttsService: RemoteTTSService? = nil
     ) {
         self.defaults = defaults
         self.client = client
         self.historyStore = historyStore
-        self.speechService = speechService
+        self.ttsService = ttsService ?? RemoteTTSService()
 
         let savedURL = defaults.string(forKey: AppConfig.DefaultsKeys.serverURL)?
             .trimmingCharacters(in: .whitespacesAndNewlines)
@@ -60,17 +80,51 @@ final class ChatViewModel: ObservableObject {
             .trimmingCharacters(in: .whitespacesAndNewlines)
         self.token = (savedToken?.isEmpty == false) ? savedToken! : Secrets.wsToken
 
+        let savedTTSURL = defaults.string(forKey: AppConfig.DefaultsKeys.ttsURL)?
+            .trimmingCharacters(in: .whitespacesAndNewlines)
+        self.ttsURL = (savedTTSURL?.isEmpty == false) ? savedTTSURL! : AppConfig.defaultTTSURL
+
+        if let rawVoice = defaults.string(forKey: AppConfig.DefaultsKeys.ttsVoice),
+           let parsedVoice = TTSVoice(rawValue: rawVoice) {
+            self.ttsVoice = parsedVoice
+        } else {
+            self.ttsVoice = AppConfig.defaultTTSVoice
+        }
+
+        if let rawMode = defaults.string(forKey: AppConfig.DefaultsKeys.interfaceMode),
+           let parsedMode = InterfaceMode(rawValue: rawMode) {
+            self.interfaceMode = parsedMode
+        } else {
+            self.interfaceMode = AppConfig.defaultInterfaceMode
+        }
+
         if defaults.object(forKey: AppConfig.DefaultsKeys.speakResponses) == nil {
             self.speakResponses = true
         } else {
             self.speakResponses = defaults.bool(forKey: AppConfig.DefaultsKeys.speakResponses)
         }
 
+        self.isChatPresented = (self.interfaceMode == .dialog)
+
         let loaded = historyStore.load()
         self.messages = loaded
-        self.spokenMessageIds = Set(loaded.map(\.id))
+        self.skipAutoSpeakIds = Set(loaded.map(\.id))
 
         self.client.delegate = self
+
+        self.ttsService.$isSpeaking
+            .receive(on: DispatchQueue.main)
+            .sink { [weak self] speaking in
+                self?.isSpeaking = speaking
+            }
+            .store(in: &cancellables)
+
+        self.ttsService.onError = { [weak self] message in
+            guard let self else { return }
+            if self.noticeText != message {
+                self.showNotice(message)
+            }
+        }
 
         if self.token.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
             self.settingsHint = "Введите токен Hermes TV"
@@ -78,6 +132,40 @@ final class ChatViewModel: ObservableObject {
         } else {
             connect()
         }
+    }
+
+    // MARK: - Навигация между режимами
+
+    func openChat(fromHome: HomeFocusTarget? = nil, fromShelf: ShelfFocusTarget? = nil) {
+        if let fromHome {
+            lastHomeFocus = fromHome
+        }
+        if let fromShelf {
+            lastShelfFocus = fromShelf
+        }
+        isChatPresented = true
+        requestInputFocus()
+    }
+
+    func openChatWithCommand(
+        _ command: QuickCommand,
+        fromHome: HomeFocusTarget? = nil,
+        fromShelf: ShelfFocusTarget? = nil
+    ) {
+        if let fromHome {
+            lastHomeFocus = fromHome
+        }
+        if let fromShelf {
+            lastShelfFocus = fromShelf
+        }
+        isChatPresented = true
+        triggerQuickCommand(command)
+    }
+
+    func closeChatToRoot() {
+        guard interfaceMode != .dialog else { return }
+        isChatPresented = false
+        requestRootFocus()
     }
 
     // MARK: - Подключение и настройки
@@ -96,32 +184,57 @@ final class ChatViewModel: ObservableObject {
             return
         }
 
-        persistCredentials()
+        persistSettings()
         client.connect(urlString: serverURL, token: token)
     }
 
-    func saveSettingsAndReconnect(url: String, token: String) {
-        let trimmedURL = url.trimmingCharacters(in: .whitespacesAndNewlines)
+    func applySettings(
+        serverURL: String,
+        token: String,
+        ttsURL: String,
+        ttsVoice: TTSVoice,
+        interfaceMode: InterfaceMode,
+        reconnect: Bool
+    ) {
+        let trimmedURL = serverURL.trimmingCharacters(in: .whitespacesAndNewlines)
         let trimmedToken = token.trimmingCharacters(in: .whitespacesAndNewlines)
+        let trimmedTTSURL = ttsURL.trimmingCharacters(in: .whitespacesAndNewlines)
 
-        serverURL = trimmedURL.isEmpty ? AppConfig.defaultServerURL : trimmedURL
+        let modeChanged = (self.interfaceMode != interfaceMode)
+
+        self.serverURL = trimmedURL.isEmpty ? AppConfig.defaultServerURL : trimmedURL
         self.token = trimmedToken
-        persistCredentials()
+        self.ttsURL = trimmedTTSURL.isEmpty ? AppConfig.defaultTTSURL : trimmedTTSURL
+        self.ttsVoice = ttsVoice
+        self.interfaceMode = interfaceMode
 
-        guard !self.token.isEmpty else {
-            settingsHint = "Введите токен Hermes TV"
-            return
+        persistSettings()
+
+        if modeChanged {
+            self.isChatPresented = (interfaceMode == .dialog)
         }
 
-        settingsHint = nil
-        isSettingsPresented = false
-        readyInfo = nil
-        client.connect(urlString: serverURL, token: self.token)
-        requestInputFocus()
+        if reconnect {
+            guard !self.token.isEmpty else {
+                settingsHint = "Введите токен Hermes TV"
+                return
+            }
+            settingsHint = nil
+            isSettingsPresented = false
+            readyInfo = nil
+            client.connect(urlString: self.serverURL, token: self.token)
+            requestActiveFocus()
+        } else {
+            if !self.token.isEmpty {
+                settingsHint = nil
+            }
+            isSettingsPresented = false
+            requestActiveFocus()
+        }
     }
 
     func openSettings() {
-        speechService.stop()
+        ttsService.stop()
         isSettingsPresented = true
     }
 
@@ -130,7 +243,7 @@ final class ChatViewModel: ObservableObject {
             settingsHint = nil
         }
         isSettingsPresented = false
-        requestInputFocus()
+        requestActiveFocus()
     }
 
     func handleScenePhase(_ phase: ScenePhase) {
@@ -140,11 +253,41 @@ final class ChatViewModel: ObservableObject {
                 client.reconnectIfNeeded()
             }
         case .background, .inactive:
-            speechService.stop()
+            ttsService.stop()
             client.disconnectForBackground()
         @unknown default:
             break
         }
+    }
+
+    // MARK: - Озвучка
+
+    func wasSpoken(_ messageId: String) -> Bool {
+        spokenMessageIds.contains(messageId)
+    }
+
+    func repeatLastAssistantResponse() {
+        guard let message = lastAssistantMessage else { return }
+        speakAssistantMessage(message)
+    }
+
+    func speakAssistantMessage(_ message: ChatMessage) {
+        guard message.role == .assistant else { return }
+        guard speakResponses else {
+            showNotice("Озвучка выключена в настройках")
+            return
+        }
+
+        let speechText = SpeechTextBuilder.speechText(from: message.text)
+        guard !speechText.isEmpty else { return }
+
+        spokenMessageIds.insert(message.id)
+        ttsService.speak(
+            text: speechText,
+            baseURL: ttsURL,
+            token: effectiveToken,
+            voice: ttsVoice
+        )
     }
 
     // MARK: - Сообщения и быстрые команды
@@ -153,7 +296,7 @@ final class ChatViewModel: ObservableObject {
         let trimmed = inputText.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !trimmed.isEmpty else { return }
 
-        speechService.stop()
+        ttsService.stop()
         let payload = String(trimmed.prefix(effectiveMaxTextChars))
 
         if let promptId = pendingClarifyPromptId {
@@ -174,7 +317,7 @@ final class ChatViewModel: ObservableObject {
     }
 
     func triggerQuickCommand(_ command: QuickCommand) {
-        speechService.stop()
+        ttsService.stop()
         if command.sendImmediately {
             sendUserText(command.prompt, clearInput: false)
         } else {
@@ -195,9 +338,11 @@ final class ChatViewModel: ObservableObject {
     }
 
     func clearHistory() {
-        speechService.stop()
+        ttsService.stop()
         messages.removeAll()
         messageChunks.removeAll()
+        spokenMessageIds.removeAll()
+        skipAutoSpeakIds.removeAll()
         historyStore.clear()
         showNotice("История очищена")
     }
@@ -206,7 +351,7 @@ final class ChatViewModel: ObservableObject {
 
     func selectPromptOption(_ option: PromptOption) {
         guard let prompt = activePrompt, !isSubmittingPrompt else { return }
-        speechService.stop()
+        ttsService.stop()
 
         if prompt.kind == .clarify && option.id.lowercased() == "other" {
             beginClarifyCustomAnswer()
@@ -224,11 +369,12 @@ final class ChatViewModel: ObservableObject {
 
     func beginClarifyCustomAnswer() {
         guard let prompt = activePrompt else { return }
-        speechService.stop()
+        ttsService.stop()
         pendingClarifyPromptId = prompt.id
         pendingClarifyQuestion = prompt.text
         activePrompt = nil
         isSubmittingPrompt = false
+        isChatPresented = true
         requestInputFocus()
     }
 
@@ -244,9 +390,17 @@ final class ChatViewModel: ObservableObject {
         readyInfo?.maxTextChars ?? AppConfig.maxTextChars
     }
 
-    private func persistCredentials() {
+    private var effectiveToken: String {
+        let trimmed = token.trimmingCharacters(in: .whitespacesAndNewlines)
+        return trimmed.isEmpty ? Secrets.wsToken : trimmed
+    }
+
+    private func persistSettings() {
         defaults.set(serverURL, forKey: AppConfig.DefaultsKeys.serverURL)
         defaults.set(token, forKey: AppConfig.DefaultsKeys.token)
+        defaults.set(ttsURL, forKey: AppConfig.DefaultsKeys.ttsURL)
+        defaults.set(ttsVoice.rawValue, forKey: AppConfig.DefaultsKeys.ttsVoice)
+        defaults.set(interfaceMode.rawValue, forKey: AppConfig.DefaultsKeys.interfaceMode)
     }
 
     private func sendUserText(_ rawText: String, clearInput: Bool) {
@@ -298,6 +452,25 @@ final class ChatViewModel: ObservableObject {
 
     private func requestInputFocus() {
         focusRequestToken = UUID()
+    }
+
+    private func requestRootFocus() {
+        switch interfaceMode {
+        case .dialog:
+            requestInputFocus()
+        case .home:
+            homeFocusToken = UUID()
+        case .shelf:
+            shelfFocusToken = UUID()
+        }
+    }
+
+    private func requestActiveFocus() {
+        if interfaceMode == .dialog || isChatPresented {
+            requestInputFocus()
+        } else {
+            requestRootFocus()
+        }
     }
 
     private func showNotice(_ text: String) {
@@ -375,11 +548,17 @@ final class ChatViewModel: ObservableObject {
             if let finalMessage = messages.first(where: { $0.id == frame.id }),
                finalMessage.role == .assistant,
                speakResponses,
-               !spokenMessageIds.contains(frame.id) {
-                let textToSpeak = finalMessage.text.trimmingCharacters(in: .whitespacesAndNewlines)
-                if !textToSpeak.isEmpty {
+               !skipAutoSpeakIds.contains(frame.id) {
+                skipAutoSpeakIds.insert(frame.id)
+                let speechText = SpeechTextBuilder.speechText(from: finalMessage.text)
+                if !speechText.isEmpty {
                     spokenMessageIds.insert(frame.id)
-                    speechService.speak(textToSpeak)
+                    ttsService.speak(
+                        text: speechText,
+                        baseURL: ttsURL,
+                        token: effectiveToken,
+                        voice: ttsVoice
+                    )
                 }
             }
         }
@@ -419,7 +598,7 @@ extension ChatViewModel: HermesClientDelegate {
 
     nonisolated func hermesClient(_ client: HermesClient, didReceivePrompt card: PromptCard) {
         Task { @MainActor in
-            self.speechService.stop()
+            self.ttsService.stop()
             self.isSubmittingPrompt = false
             self.activePrompt = card
         }
@@ -435,7 +614,7 @@ extension ChatViewModel: HermesClientDelegate {
             if self.activePrompt?.id == id {
                 self.activePrompt = nil
                 self.isSubmittingPrompt = false
-                self.requestInputFocus()
+                self.requestActiveFocus()
             }
             if self.pendingClarifyPromptId == id {
                 self.pendingClarifyPromptId = nil

@@ -3,8 +3,79 @@ import Foundation
 struct QuickCommand: Identifiable, Hashable {
     let id: String
     let title: String
+    let cardTitle: String
     let prompt: String
     let sendImmediately: Bool
+    let iconName: String
+    let shelfIconName: String
+    let subtitle: String
+}
+
+enum InterfaceMode: String, CaseIterable, Codable, Identifiable {
+    case dialog
+    case home
+    case shelf
+
+    var id: String { rawValue }
+
+    var displayTitle: String {
+        switch self {
+        case .dialog:
+            return "Диалог"
+        case .home:
+            return "Дом + ответ"
+        case .shelf:
+            return "Лента-пульт"
+        }
+    }
+
+    var subtitle: String {
+        switch self {
+        case .dialog:
+            return "Крупный чат с историей и быстрыми командами"
+        case .home:
+            return "Плитки действий и карточка последнего ответа"
+        case .shelf:
+            return "Витрина из четырёх сценариев в ряд"
+        }
+    }
+}
+
+enum TTSVoice: String, CaseIterable, Codable, Identifiable {
+    case svetlana
+    case dmitry
+
+    var id: String { rawValue }
+
+    var displayTitle: String {
+        switch self {
+        case .svetlana:
+            return "Светлана"
+        case .dmitry:
+            return "Дмитрий"
+        }
+    }
+}
+
+enum HomeFocusTarget: Hashable {
+    case ask
+    case downloading
+    case findMovie
+    case shelf
+    case serverStatus
+    case repeatSpeech
+    case openDialog
+    case bottomBar
+}
+
+enum ShelfFocusTarget: Hashable {
+    case findMovie
+    case downloading
+    case shelf
+    case serverStatus
+    case askBar
+    case recentAnswer
+    case repeatSpeech
 }
 
 enum ConnectionState: String, Equatable {

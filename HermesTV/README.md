@@ -1,6 +1,6 @@
 # Hermes TV
 
-Нативное приложение для Apple TV (tvOS 17.0+, SwiftUI, Swift 5) — тонкий клиент для общения с Hermes Agent на домашнем сервере (`ws://192.168.1.88:8787/ws`).
+Нативное приложение для Apple TV (tvOS 17.0+, SwiftUI, Swift 5) — тонкий клиент для общения с Hermes Agent на домашнем сервере (`ws://192.168.1.88:8787/ws`) с серверной озвучкой (`http://192.168.1.88:8789/tts`).
 
 Используются только системные фреймворки: `SwiftUI`, `Foundation`, `AVFoundation`/`AVFAudio`, `Combine`. Сторонних библиотек и SPM-пакетов нет.
 
@@ -9,58 +9,59 @@
 | Файл | Назначение |
 |---|---|
 | `HermesTVApp.swift` | Точка входа `@main`, тёмная тема, отслеживание `scenePhase`. |
-| `Config.swift` | Константы по умолчанию (`ws://192.168.1.88:8787/ws`, `device.id = hermes-tv`, `user = {id: hermes-tv, name: Арсен}`, `platform = tvos`, `app_version = 1.0.0`), таймауты, бэкофф, ключи `UserDefaults`, 4 быстрые команды. |
+| `Config.swift` | Константы по умолчанию (`ws://192.168.1.88:8787/ws`, TTS `http://192.168.1.88:8789`, голос `svetlana`, режим `.home`, `device.id = hermes-tv`, `user = {id: hermes-tv, name: Арсен}`, `platform = tvos`, `app_version = 1.0.0`), таймауты, бэкофф, ключи `UserDefaults`, метаданные быстрых команд. |
 | `Secrets.swift` | `Secrets.wsToken` (в репозитории пустая строка; в CI подставляется из секрета `HERMES_WS_TOKEN`). Токен не логируется. |
-| `Models.swift` | Модели `ChatMessage`, `MessageRole`, `MessageChunk`, `IncomingMessageFrame`, `PromptCard`, `PromptKind`, `PromptOption`, `PromptOptionStyle`, `ReadyInfo`, `ConnectionState`, `AvatarState`, `QuickCommand`. |
-| `Theme.swift` | Палитра тёмной темы, типографика под 10-foot UI и стиль кнопок `HermesButtonStyle` с поддержкой фокуса Siri Remote. |
+| `Models.swift` | Модели `InterfaceMode`, `TTSVoice`, `HomeFocusTarget`, `ShelfFocusTarget`, `ChatMessage`, `MessageRole`, `MessageChunk`, `IncomingMessageFrame`, `PromptCard`, `PromptKind`, `PromptOption`, `PromptOptionStyle`, `ReadyInfo`, `ConnectionState`, `AvatarState`, `QuickCommand`. |
+| `Theme.swift` | Градиенты тёмной темы, типографика под 10-foot UI (подписи ≥ 22 pt), стили кнопок, плиток, карточек витрины, строки вопроса и переключателей с фокусом Siri Remote. |
 | `HistoryStore.swift` | Загрузка, сохранение (атомарно, последние 100 сообщений) и очистка `Application Support/HermesTV/history.json`. |
-| `SpeechService.swift` | Обёртка над `AVSpeechSynthesizer` (`ru-RU`) и настройкой `AVAudioSession` (`.playback`, `.spokenAudio`). |
-| `HermesClient.swift` | WebSocket-клиент на `URLSessionWebSocketTask`: рукопожатие `hello`/`ready` (токен только в `hello`, без `?token=` в URL), цикл приёма, `ping` каждые 20 с, watchdog 45 с, таймаут `ready` 15 с, автопереподключение `0.5 → 1 → 2 → 4 → 8 → 15` с, обработка кода закрытия `1008`. |
-| `ChatViewModel.swift` | Состояние экрана, лента сообщений, склейка чанков по `id`/`chunk.index`, правки `edit:true`, карточки `prompt`, режим «Свой ответ» для `clarify`, настройки, история и управление озвучкой. |
-| `ContentView.swift` | Главный экран чата: шапка со статусом связи и кнопкой настроек, строка состояния агента, лента сообщений с автопрокруткой, панель из 4 быстрых команд, поле ввода (поддержка системной диктовки Siri Remote) и модальные оверлеи. |
-| `MessageBubble.swift` | Пузыри сообщений пользователя, ассистента (с индикатором незавершённого ответа) и ошибок, с фокусом Siri Remote для прокрутки. |
-| `PromptCardView.swift` | Модальная затемнённая карточка шириной до 1000 pt с `command`, `description`, таймером, кнопками вариантов и кнопкой «Свой ответ» для `clarify`. |
-| `SettingsView.swift` | Настройки адреса сервера, токена (`TextField`), переключатель «Озвучивать ответы», кнопки «Переподключиться», «Очистить историю», «Закрыть» и блок диагностики (без вывода токена). |
+| `SpeechTextBuilder.swift` | Очистка markdown/эмодзи, фильтрация технических предложений и выбор первых 2–3 предложений (≤ 300 символов) для озвучки; хелперы разделения текста для карточек на экране. |
+| `SpeechService.swift` | `RemoteTTSService`: запрос `POST /tts` с `X-Hermes-Token`, сохранение mp3 во временный файл и проигрывание через `AVPlayer` (без `AVSpeechSynthesizer`). |
+| `HermesClient.swift` | WebSocket-клиент на `URLSessionWebSocketTask`: рукопожатие `hello`/`ready` (токен только в `hello`, без `?token=` в URL), `ping` каждые 20 с, watchdog 45 с, таймаут `ready` 15 с, автопереподключение `0.5 → 1 → 2 → 4 → 8 → 15` с, обработка кода закрытия `1008`. |
+| `ChatViewModel.swift` | Единое состояние для всех 3 режимов: лента, склейка чанков, `edit:true`, карточки `prompt`, режим «Свой ответ» для `clarify`, история, навигация/возврат фокуса, `interfaceMode`, `ttsURL`, `ttsVoice`, озвучка и «Повторить». |
+| `ContentView.swift` | Корневой переключатель режимов (`HomeView` / `ShelfView` / `ChatView`) и общие модальные оверлеи `PromptCardView` и `SettingsView`. |
+| `TopBar.swift` | Общая верхняя панель (`HermesLogoMark`, кнопка «Назад» в чате из B/C, «Hermes TV», индикатор связи, круглая кнопка настроек). |
+| `ChatView.swift` | Режим A («Диалог»): статус агента, лента с автопрокруткой, 4 быстрые команды с иконками, поле ввода с диктовкой Siri Remote и подсказкой. |
+| `HomeView.swift` | Режим B («Дом + ответ», по умолчанию): плитка «Спросить Hermes», сетка 2×2 быстрых действий, карточка «Последний ответ» с «Повторить» и «Открыть диалог», нижняя строка запроса. |
+| `ShelfView.swift` | Режим C («Лента-пульт»): заголовок, ряд из 4 карточек-сценариев, строка вопроса, полоса «Последний ответ» и кнопка «Повторить». |
+| `MessageBubble.swift` | Пузыри сообщений: у ответов Hermes слева мини-логотип `H` и мета-строка «Hermes · ЧЧ:ММ · озвучено» (+ «Повторить» у последнего ответа), у пользователя акцентная обводка, ошибки с меткой «Ошибка». |
+| `PromptCardView.swift` | Модальная затемнённая карточка шириной до 1000 pt с `command`, `description`, таймером, вариантами и «Свой ответ» для `clarify`. |
+| `SettingsView.swift` | Блоки «Интерфейс», «Озвучка», «Подключение», «Диагностика» (без вывода токена и без логирования URL TTS), «Переподключиться», «Очистить историю», «Закрыть». |
 | `Info.plist` | Параметры бандла tvOS, `CFBundleDisplayName = Hermes TV`, `NSLocalNetworkUsageDescription`, `NSAppTransportSecurity` (`NSAllowsLocalNetworking`, `NSAllowsArbitraryLoads`), тёмный стиль интерфейса. |
-| `Assets.xcassets/` | Копии `AppIcon.appiconset` и `AccentColor.colorset` без изменений. |
+| `Assets.xcassets/` | `AppIcon.brandassets` и `AccentColor.colorset` (не изменялись в раунде 2). |
 
-## Используемые кадры протокола
+## Серверная озвучка (TTS)
 
-### Клиент → сервер
+- Эндпоинт: `POST <tts_url>/tts` (по умолчанию `http://192.168.1.88:8789/tts`).
+- Заголовок: `X-Hermes-Token: <токен>` (из настроек или `Secrets.wsToken`).
+- Тело: `{"text":"...","voice":"svetlana"|"dmitry"}` (по умолчанию `svetlana`).
+- Ответ: `audio/mpeg` (mp3) сохраняется в `temporaryDirectory` и проигрывается через `AVPlayer`; после завершения, ошибки или `stop()` временный файл удаляется.
+- Системный `AVSpeechSynthesizer` не используется. При ошибке сети/сервера показывается уведомление «Озвучка недоступна». Токен и URL TTS нигде не логируются.
+- На экране ответы отображаются полностью. В речь (`SpeechTextBuilder.speechText`) уходят только первые 2–3 предложения (≤ 300 символов) без markdown, кода, ссылок, таблиц, эмодзи и без предложений с техническими маркерами (`TorrServer`, `qBittorrent`, `HD1`, `DLNA`, `WebDAV`, `magnet`, `shelf.py`, `polka.py`, `localhost`, `192.168.`, `/home/`, `/srv/`, `http://`, `https://`, `json`, `api`, `скрипт`, `порт`, строки с `/` или `://`). Если после фильтра ничего не осталось — берётся первое очищенное предложение до 240 символов.
 
-| Кадр | Поля | Когда отправляется |
-|---|---|---|
-| `hello` | `t`, `token`, `device`, `user` | Один раз первым кадром после открытия WebSocket |
-| `text` | `t`, `id`, `text` | Отправка сообщения пользователя (≤ `max_text_chars`, по умолчанию 12 000) |
-| `prompt` | `t`, `prompt_id`, `option_id` или `text` | Ответ на карточку подтверждения/вопроса; «Свой ответ» для `clarify` уходит с `text` |
-| `ping` | `t`, `ts` | Каждые 20 секунд после `ready` |
-| `typing` | `t` | При вводе текста (с ограничением частоты раз в 3 с) |
+## Три режима интерфейса
 
-### Сервер → клиент
+Переключаются в «Настройки» → «Интерфейс» и применяются сразу после закрытия настроек:
 
-| Кадр | Поля | Обработка |
-|---|---|---|
-| `ready` | `v`, `session`, `device`, `capabilities.max_text_chars` | Переход в «на связи», сброс счётчика переподключения, запуск `ping`/watchdog |
-| `message` | `id`, `text`, `chunk{index,total}`, `final`, `edit?` | Склейка чанков по `id` и `chunk.index`, замена текста при `edit:true`, сохранение истории, озвучка финального ответа |
-| `prompt` | `id`, `kind`, `text`, `options[{id,label,style}]`, `command?`, `description?`, `session`, `timeout_seconds` | Открытие модальной карточки поверх чата |
-| `prompt_done` | `id`, `option_id?`, `expired?` | Закрытие карточки; при `expired:true` — уведомление «Время ожидания истекло» |
-| `avatar` | `state` | Индикатор состояния (`idle`/`thinking`/`speaking`) |
-| `typing` | `stop?` | Индикатор «Hermes печатает…»; при `stop:true` скрывается сразу |
-| `pong` | `ts` | Обновление времени последнего ответа сервера в диагностике |
-| `error` | `code`, `message`, `fatal` | Отображение пузыря ошибки; при `auth_failed`/`forbidden`/закрытии `1008` — остановка переподключений и открытие настроек |
+- **Диалог (`dialog`)** — полноэкранный чат с мини-логотипом `H`, мета-строкой «Hermes · ЧЧ:ММ · озвучено», быстрыми командами и полем ввода.
+- **Дом + ответ (`home`, по умолчанию)** — плитка «Спросить Hermes», сетка 2×2 сценариев и большая карточка последнего ответа с кнопками «Повторить» и «Открыть диалог».
+- **Лента-пульт (`shelf`)** — заголовок «Что смотрим сегодня?», 4 крупные карточки-сценария в ряд, строка вопроса и нижняя полоса последнего ответа с кнопкой «Повторить».
 
-### Игнорируемые кадры
+Во всех режимах используются одни и те же `ChatViewModel`, WebSocket, история, карточки `prompt` и TTS. Из чата, открытого из режимов `home`/`shelf`, кнопка «Назад» и кнопка Menu (`.onExitCommand`) возвращают на домашний экран с восстановлением фокуса.
 
-Кадры `media`, `commands`, `models`, `deliver`, `discover`, а также любые неизвестные значения `t` принимаются без ошибок и игнорируются без разрыва соединения.
+## Используемые кадры протокола WebSocket
+
+- Клиент → сервер: `hello`, `text`, `prompt`, `ping`, `typing`.
+- Сервер → клиент: `ready`, `message`, `prompt`, `prompt_done`, `avatar`, `typing`, `pong`, `error`.
+- Игнорируемые без разрыва соединения: `media`, `commands`, `models`, `deliver`, `discover` и любые неизвестные значения `t`.
 
 ## Что осталось непроверенным
 
-На MacBook не установлен Xcode, поэтому следующее не выполнялось локально и подлежит проверке в GitHub Actions и на реальном Apple TV:
+На MacBook не установлен Xcode, поэтому локально не проверялись и требуют проверки в GitHub Actions и на реальном Apple TV:
 
-1. Компиляция проекта (`XcodeGen` → `xcodebuild -sdk appletvos`) и отсутствие предупреждений/ошибок компилятора на tvOS 17.0+.
-2. Работа фокуса Siri Remote на всех экранах (прокрутка ленты, быстрые команды, возврат фокуса в `TextField` после отправки и закрытия карточек/настроек, кнопка Menu).
-3. Русская диктовка с Siri Remote в `TextField` и поведение поля токена в настройках.
-4. Озвучка ответов `AVSpeechSynthesizer` с голосом `ru-RU` на реальном Apple TV (включая остановку при новом сообщении/карточке).
-5. Живая интеграция с сервером `ws://192.168.1.88:8787/ws`: рукопожатие `hello`/`ready`, многочастные `message`, стриминг-правки `edit:true`, карточки `exec_approval` / `slash_confirm` / `clarify` (включая «Свой ответ» и `prompt_done.expired`).
-6. Переподключение после обрыва сети, уход/возврат из фонового режима (`scenePhase`), ошибка авторизации (`1008` / `auth_failed` / `forbidden`).
-7. Сохранение и восстановление `history.json` после перезапуска приложения и работа кнопки «Очистить историю».
+1. Компиляция обновлённого проекта (`XcodeGen` → `xcodebuild -sdk appletvos`) без ошибок и предупреждений на tvOS 17.0+.
+2. Навигация и фокус Siri Remote во всех трёх режимах (`HomeView`, `ShelfView`, `ChatView`), восстановление фокуса после кнопки «Назад»/Menu и после закрытия настроек или карточки `prompt`.
+3. Отображение пропорций карточек в `HomeView` и `ShelfView` на экране 1920×1080 (включая длинные ответы и пустую историю).
+4. Живой запрос к `POST http://192.168.1.88:8789/tts` с заголовком `X-Hermes-Token`, голоса `svetlana` и `dmitry`, проигрывание mp3 через `AVPlayer` и удаление временных файлов.
+5. Поведение при недоступном TTS-сервере (таймаут, `4xx`/`5xx`) и отсутствие падений/зависаний.
+6. Проверка фильтра `SpeechTextBuilder` на реальных ответах Hermes (включая markdown-таблицы, блоки кода, пути, URL и длинные предложения).
+7. Поведение переключателей режима интерфейса, URL TTS и голоса после перезапуска приложения (`UserDefaults`).
