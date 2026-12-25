@@ -151,12 +151,22 @@ struct PromptCardView: View {
         Button {
             onSelectOption(option)
         } label: {
-            Text(option.label)
+            Text(optionDisplayLabel(for: option))
                 .frame(maxWidth: .infinity, alignment: .center)
         }
         .buttonStyle(HermesButtonStyle(variant: buttonVariant(for: option.style)))
         .focused($focusedActionId, equals: option.id)
         .disabled(isSubmitting)
+    }
+
+    private func optionDisplayLabel(for option: PromptOption) -> String {
+        if option.id.lowercased() == "other" {
+            return "Свой ответ"
+        }
+        return option.label
+            .replacingOccurrences(of: " (Recommended)", with: "")
+            .replacingOccurrences(of: " (рекомендуется)", with: "")
+            .trimmingCharacters(in: .whitespacesAndNewlines)
     }
 
     private func buttonVariant(for style: PromptOptionStyle) -> HermesButtonStyle.Variant {

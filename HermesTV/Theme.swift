@@ -1,20 +1,20 @@
 import SwiftUI
 
 enum Theme {
-    // Цвета тёмной темы для 10-foot UI (по макету Hermes TV)
-    static let background = Color(red: 0.031, green: 0.043, blue: 0.059)
-    static let panel = Color(red: 0.071, green: 0.094, blue: 0.129)
-    static let panel2 = Color(red: 0.090, green: 0.125, blue: 0.169)
+    // Цвета темы для 10-foot UI: сине-голубая гамма, не «мрачная»
+    static let background = Color(red: 0.047, green: 0.102, blue: 0.165)
+    static let panel = Color(red: 0.090, green: 0.176, blue: 0.271)
+    static let panel2 = Color(red: 0.125, green: 0.235, blue: 0.353)
     static let surface = panel
     static let elevatedSurface = panel2
     static let assistantBubble = panel2
-    static let userBubble = Color(red: 0.208, green: 0.780, blue: 0.710).opacity(0.18)
-    static let errorBubble = Color(red: 0.290, green: 0.114, blue: 0.141)
-    static let errorBorder = Color(red: 0.855, green: 0.322, blue: 0.388)
+    static let userBubble = Color(red: 0.361, green: 0.678, blue: 1.000).opacity(0.22)
+    static let errorBubble = Color(red: 0.330, green: 0.137, blue: 0.180)
+    static let errorBorder = Color(red: 0.902, green: 0.373, blue: 0.443)
     static let warningBackground = Color(red: 0.275, green: 0.204, blue: 0.063)
     static let warningBorder = Color(red: 0.937, green: 0.694, blue: 0.227)
-    static let codeBackground = Color(red: 0.043, green: 0.055, blue: 0.075)
-    static let inputBackground = Color(red: 0.055, green: 0.078, blue: 0.110)
+    static let codeBackground = Color(red: 0.075, green: 0.145, blue: 0.235)
+    static let inputBackground = Color(red: 0.078, green: 0.157, blue: 0.255)
 
     static let accent = Color("AccentColor")
     static let accentInk = Color(red: 0.024, green: 0.082, blue: 0.071)
@@ -25,16 +25,16 @@ enum Theme {
     static let statusOffline = Color(red: 0.855, green: 0.322, blue: 0.388)
     static let statusIdle = Color(red: 0.576, green: 0.631, blue: 0.678)
 
-    static let textPrimary = Color(red: 0.953, green: 0.969, blue: 0.980)
-    static let textSecondary = Color(red: 0.769, green: 0.820, blue: 0.863)
-    static let textMuted = Color(red: 0.576, green: 0.631, blue: 0.678)
-    static let borderSubtle = Color.white.opacity(0.13)
+    static let textPrimary = Color(red: 0.953, green: 0.973, blue: 1.000)
+    static let textSecondary = Color(red: 0.749, green: 0.831, blue: 0.914)
+    static let textMuted = Color(red: 0.561, green: 0.663, blue: 0.769)
+    static let borderSubtle = Color.white.opacity(0.17)
 
     static let backgroundGradient = RadialGradient(
         gradient: Gradient(stops: [
-            .init(color: Color(red: 0.086, green: 0.133, blue: 0.176), location: 0.0),
-            .init(color: Color(red: 0.039, green: 0.059, blue: 0.082), location: 0.55),
-            .init(color: Color(red: 0.027, green: 0.039, blue: 0.059), location: 1.0)
+            .init(color: Color(red: 0.180, green: 0.380, blue: 0.580), location: 0.0),
+            .init(color: Color(red: 0.090, green: 0.208, blue: 0.325), location: 0.55),
+            .init(color: Color(red: 0.043, green: 0.106, blue: 0.184), location: 1.0)
         ]),
         center: UnitPoint(x: 0.10, y: 0.0),
         startRadius: 20,
@@ -43,8 +43,8 @@ enum Theme {
 
     static let answerCardGradient = LinearGradient(
         colors: [
-            Color(red: 0.094, green: 0.137, blue: 0.184),
-            Color(red: 0.063, green: 0.090, blue: 0.125)
+            Color(red: 0.133, green: 0.310, blue: 0.459),
+            Color(red: 0.082, green: 0.196, blue: 0.294)
         ],
         startPoint: .topLeading,
         endPoint: .bottomTrailing
@@ -52,8 +52,8 @@ enum Theme {
 
     static let shelfCardGradient = LinearGradient(
         colors: [
-            Color(red: 0.090, green: 0.133, blue: 0.173),
-            Color(red: 0.051, green: 0.075, blue: 0.106)
+            Color(red: 0.122, green: 0.278, blue: 0.412),
+            Color(red: 0.071, green: 0.165, blue: 0.251)
         ],
         startPoint: .topLeading,
         endPoint: .bottomTrailing
