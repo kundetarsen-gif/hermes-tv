@@ -80,9 +80,6 @@ enum AppConfig {
     )
 
     static let quickCommands: [QuickCommand] = [
-        downloadingCommand,
-        findMovieCommand,
-        shelfCommand,
-        serverStatusCommand
+        findMovieCommand
     ]
 }

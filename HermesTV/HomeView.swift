@@ -39,8 +39,6 @@ struct HomeView: View {
                         .frame(width: rightWidth)
                 }
             }
-
-            bottomAskBar
         }
         .padding(.horizontal, Theme.screenHorizontalPadding)
         .padding(.vertical, Theme.screenVerticalPadding)
@@ -114,39 +112,33 @@ struct HomeView: View {
             .focused($focusedItem, equals: .ask)
             .frame(height: 170)
 
-            HStack(spacing: 20) {
-                gridTile(command: AppConfig.downloadingCommand, target: .downloading)
-                gridTile(command: AppConfig.findMovieCommand, target: .findMovie)
-            }
+            Button {
+                viewModel.openChatWithCommand(AppConfig.findMovieCommand, fromHome: .findMovie)
+            } label: {
+                HStack(spacing: 24) {
+                    Image(systemName: "magnifyingglass")
+                        .font(.system(size: 40, weight: .semibold))
+                        .foregroundStyle(Theme.textSecondary)
 
-            HStack(spacing: 20) {
-                gridTile(command: AppConfig.shelfCommand, target: .shelf)
-                gridTile(command: AppConfig.serverStatusCommand, target: .serverStatus)
+                    VStack(alignment: .leading, spacing: 6) {
+                        Text("Найти фильм")
+                            .font(Theme.cardTitleFont)
+                            .foregroundStyle(Theme.textPrimary)
+
+                        Text("скажите название — найду раздачи")
+                            .font(Theme.captionFont)
+                            .foregroundStyle(Theme.textSecondary)
+                    }
+
+                    Spacer()
+                }
+                .padding(.horizontal, 30)
+                .padding(.vertical, 26)
             }
+            .buttonStyle(HermesTileButtonStyle(isPrimary: false))
+            .focused($focusedItem, equals: .findMovie)
+            .frame(height: 170)
         }
-    }
-
-    private func gridTile(command: QuickCommand, target: HomeFocusTarget) -> some View {
-        Button {
-            viewModel.openChatWithCommand(command, fromHome: target)
-        } label: {
-            VStack(alignment: .leading, spacing: 18) {
-                Image(systemName: command.iconName)
-                    .font(.system(size: 36, weight: .semibold))
-                    .foregroundStyle(Theme.textSecondary)
-
-                Spacer(minLength: 0)
-
-                Text(command.cardTitle)
-                    .font(Theme.sectionTitleFont)
-                    .foregroundStyle(Theme.textPrimary)
-                    .lineLimit(2)
-                    .multilineTextAlignment(.leading)
-            }
-            .padding(26)
-        }
-        .buttonStyle(HermesTileButtonStyle(isPrimary: false))
-        .focused($focusedItem, equals: target)
     }
 
     private var lastAnswerCard: some View {

@@ -16,10 +16,7 @@ struct ShelfView: View {
 
     private var shelfCommands: [ShelfCardItem] {
         [
-            ShelfCardItem(command: AppConfig.findMovieCommand, target: .findMovie),
-            ShelfCardItem(command: AppConfig.downloadingCommand, target: .downloading),
-            ShelfCardItem(command: AppConfig.shelfCommand, target: .shelf),
-            ShelfCardItem(command: AppConfig.serverStatusCommand, target: .serverStatus)
+            ShelfCardItem(command: AppConfig.findMovieCommand, target: .findMovie)
         ]
     }
 
@@ -53,9 +50,45 @@ struct ShelfView: View {
                     Spacer(minLength: 0)
 
                     HStack(spacing: 24) {
+                        Button {
+                            viewModel.openChat(fromShelf: .askBar)
+                        } label: {
+                            VStack(alignment: .leading, spacing: 18) {
+                                ZStack {
+                                    RoundedRectangle(cornerRadius: 20, style: .continuous)
+                                        .fill(Theme.accent.opacity(0.14))
+                                    Image(systemName: "mic.fill")
+                                        .font(.system(size: 38, weight: .semibold))
+                                        .foregroundStyle(Theme.accent)
+                                }
+                                .frame(width: 78, height: 78)
+
+                                Spacer(minLength: 0)
+
+                                VStack(alignment: .leading, spacing: 8) {
+                                    Text("Спросить Hermes")
+                                        .font(Theme.cardTitleFont)
+                                        .foregroundStyle(Theme.textPrimary)
+                                        .lineLimit(2)
+
+                                    Text("Любая фраза голосом: погода, фильмы, сервер")
+                                        .font(Theme.captionFont)
+                                        .foregroundStyle(Theme.textSecondary)
+                                        .lineLimit(2)
+                                        .multilineTextAlignment(.leading)
+                                }
+                            }
+                            .padding(28)
+                        }
+                        .buttonStyle(HermesShelfCardButtonStyle())
+                        .focused($focusedItem, equals: .askBar)
+                        .frame(height: cardHeight)
+                        .frame(maxWidth: .infinity)
+
                         ForEach(shelfCommands) { item in
                             shelfCard(command: item.command, target: item.target)
                                 .frame(height: cardHeight)
+                                .frame(maxWidth: .infinity)
                         }
                     }
 
@@ -63,29 +96,6 @@ struct ShelfView: View {
                 }
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
             }
-
-            Button {
-                viewModel.openChat(fromShelf: .askBar)
-            } label: {
-                HStack(spacing: 18) {
-                    Text("Спросите Hermes о чём угодно…")
-                        .font(Theme.messageFont)
-                        .foregroundStyle(Theme.textSecondary)
-
-                    Spacer()
-
-                    Image(systemName: "arrow.right")
-                        .font(.system(size: 26, weight: .semibold))
-                        .foregroundStyle(Theme.accentInk)
-                        .frame(width: 58, height: 58)
-                        .background(Circle().fill(Theme.accent))
-                }
-                .padding(.leading, 30)
-                .padding(.trailing, 14)
-                .padding(.vertical, 12)
-            }
-            .buttonStyle(HermesAskBarButtonStyle(accentedBorder: true))
-            .focused($focusedItem, equals: .askBar)
 
             recentAnswerBar
         }
